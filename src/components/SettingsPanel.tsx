@@ -3,6 +3,7 @@ import { Check, ChevronDown, Image, Pen, Plus, Trash, X } from "reicon-react"
 
 import { Collapse } from "@/components/Collapse"
 import { ConfirmDialog } from "@/components/ConfirmDialog"
+import { FolderDeleteDialog } from "@/components/FolderDeleteDialog"
 import { ClockSection } from "@/components/settings/ClockSection"
 import { SortableSites } from "@/components/settings/SortableSites"
 import { FieldLabel, SettingsGroup, SwitchRow, revealOpened } from "@/components/settings/primitives"
@@ -239,21 +240,6 @@ function SitesSection({
   const [deleteOpen, setDeleteOpen] = useState(false)
   const idBase = useId()
 
-  const counts = pendingDelete ? sites.folderRemoval(pendingDelete.id) : null
-  const deleteLines: string[] = []
-  if (counts) {
-    if (counts.ownShipped > 0) {
-      deleteLines.push(`里面的 ${counts.ownShipped} 个出厂站点会一起从导航里移除，之后可以在「恢复默认」里找回。`)
-    }
-    if (counts.movedIn > 0) {
-      deleteLines.push(`从别的文件夹移过来的 ${counts.movedIn} 个站点会回到原来的文件夹。`)
-    }
-    if (counts.added > 0) {
-      deleteLines.push(`你自建的 ${counts.added} 个站点会一起删除，无法找回。`)
-    }
-    if (deleteLines.length === 0) deleteLines.push("文件夹里没有站点。")
-  }
-
   function toggle(folderId: string, element: HTMLElement | null) {
     const next = new Set(expanded)
     if (next.delete(folderId)) {
@@ -422,15 +408,11 @@ function SitesSection({
         </div>
       )}
 
-      <ConfirmDialog
+      <FolderDeleteDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title={pendingDelete ? `删除文件夹「${pendingDelete.label}」？` : ""}
-        lines={deleteLines}
-        confirmLabel="删除文件夹"
-        onConfirm={() => {
-          if (pendingDelete) sites.removeFolder(pendingDelete.id)
-        }}
+        folder={pendingDelete}
+        sites={sites}
       />
     </section>
   )
@@ -645,7 +627,7 @@ export function SettingsPanel({
           open={resetOpen}
           onOpenChange={setResetOpen}
           title="恢复默认站点和文件夹？"
-          lines={["你自建的站点和文件夹会被删除，出厂站点、文件夹和排序回到初始状态。"]}
+          lines={["你自建的站点和文件夹会被删除，出厂站点、文件夹和排序回到初始状态。", "恢复后可以撤销。"]}
           confirmLabel="恢复默认"
           onConfirm={sites.resetSites}
         />

@@ -51,8 +51,16 @@ function toSite(entry: AddedSite): Site {
  * Shipped sites live in code (they carry real logos); the store only holds what
  * the user changed, so a shipped icon update still reaches everyone.
  */
+export type UndoState = {
+  /** 提示文案，例如「已删除文件夹「学校官网」」。 */
+  message: string
+  /** 删除之前的那份站点数据，撤销时整份放回去。 */
+  snapshot: SiteStoreData
+}
+
 export function useSites() {
   const [store, setStore] = useState<SiteStoreData>(readSiteStore)
+  const [undo, setUndo] = useState<UndoState | null>(null)
 
   const update = useCallback((next: (current: SiteStoreData) => SiteStoreData) => {
     setStore((current) => {
@@ -263,6 +271,8 @@ export function useSites() {
 
   const removeSite = useCallback(
     (id: string) => {
+      const site = allSites.find((entry) => entry.id === id)
+      const snapshot = store
       update((current) => {
         if (current.added.some((entry) => entry.id === id)) {
           return { ...current, added: current.added.filter((entry) => entry.id !== id) }
@@ -270,8 +280,9 @@ export function useSites() {
         const { [id]: _previous, ...moved } = current.moved
         return { ...current, hidden: [...new Set([...current.hidden, id])], moved }
       })
+      setUndo({ message: `已删除「${site?.title ?? "站点"}」`, snapshot })
     },
-    [update],
+    [allSites, store, update],
   )
 
   /** Persists a folder's full order, which is what a drag or a nudge produces. */
@@ -318,6 +329,8 @@ export function useSites() {
 
   const removeFolder = useCallback(
     (folderId: string) => {
+      const folder = folders.find((item) => item.id === folderId)
+      const snapshot = store
       update((current) => {
         const { [folderId]: _dropped, ...order } = current.order
         // Shipped sites filed here go back to where they came from.
@@ -337,14 +350,27 @@ export function useSites() {
           order,
         }
       })
+      if (folder) setUndo({ message: `已删除文件夹「${folder.label}」`, snapshot })
     },
-    [update],
+    [folders, store, update],
   )
 
   const resetSites = useCallback(() => {
+    const snapshot = store
     writeSiteStore(EMPTY_SITE_STORE)
     setStore(EMPTY_SITE_STORE)
-  }, [])
+    setUndo({ message: "已恢复默认", snapshot })
+  }, [store])
+
+  /** 把最近一次删除/重置整份退回去。 */
+  const undoLast = useCallback(() => {
+    if (!undo) return
+    writeSiteStore(undo.snapshot)
+    setStore(undo.snapshot)
+    setUndo(null)
+  }, [undo])
+
+  const dismissUndo = useCallback(() => setUndo(null), [])
 
   const isCustomized =
     store.added.length > 0 ||
@@ -372,6 +398,9 @@ export function useSites() {
     removeFolder,
     folderRemoval,
     resetSites,
+    undo,
+    undoLast,
+    dismissUndo,
     isCustomized,
   }
 }
