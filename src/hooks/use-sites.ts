@@ -63,12 +63,14 @@ export function useSites() {
   }, [])
 
   const folders: Folder[] = useMemo(() => {
-    const shipped = shippedSections.map((section) => ({
-      id: section.id as string,
-      label: section.label,
-      custom: false,
-      base: section.sites,
-    }))
+    const shipped = shippedSections
+      .filter((section) => !store.hiddenFolders.includes(section.id))
+      .map((section) => ({
+        id: section.id as string,
+        label: section.label,
+        custom: false,
+        base: section.sites,
+      }))
     const custom = store.folders.map((folder) => ({
       id: folder.id,
       label: folder.label,
@@ -135,6 +137,29 @@ export function useSites() {
   /** Flat, de-duplicated list: what the pin picker searches over. */
   /** Sites the user added on this device, as opposed to the shipped list. */
   const localIds = useMemo(() => new Set(store.added.map((entry) => entry.id)), [store.added])
+
+  /**
+   * What a folder holds, split by what deleting it would do:
+   * - ownShipped: shipped sites that live here — removed with the folder
+   * - movedIn: shipped sites filed here from elsewhere — go back to their home folder
+   * - added: sites the user created here — deleted
+   */
+  const folderRemoval = useCallback(
+    (folderId: string) => {
+      const folder = folders.find((item) => item.id === folderId)
+      if (!folder) return null
+      let ownShipped = 0
+      let movedIn = 0
+      let added = 0
+      for (const site of folder.sites) {
+        if (localIds.has(site.id)) added += 1
+        else if (shippedHome.get(site.id) === folderId) ownShipped += 1
+        else movedIn += 1
+      }
+      return { ownShipped, movedIn, added }
+    },
+    [folders, localIds],
+  )
 
   const allSites = useMemo(() => {
     const seen = new Set<string>()
@@ -299,9 +324,14 @@ export function useSites() {
         const moved = Object.fromEntries(
           Object.entries(current.moved).filter(([, target]) => target !== folderId),
         )
+        const isShipped = shippedSections.some((section) => section.id === folderId)
         return {
           ...current,
           folders: current.folders.filter((folder) => folder.id !== folderId),
+          // A shipped folder is hidden rather than removed: its sites live in code.
+          hiddenFolders: isShipped
+            ? [...new Set([...current.hiddenFolders, folderId])]
+            : current.hiddenFolders,
           added: current.added.filter((entry) => entry.folder !== folderId),
           moved,
           order,
@@ -321,6 +351,7 @@ export function useSites() {
     store.hidden.length > 0 ||
     Object.keys(store.moved).length > 0 ||
     store.folders.length > 0 ||
+    store.hiddenFolders.length > 0 ||
     Object.keys(store.overrides).length > 0 ||
     Object.keys(store.order).length > 0
 
@@ -339,6 +370,7 @@ export function useSites() {
     addFolder,
     renameFolder,
     removeFolder,
+    folderRemoval,
     resetSites,
     isCustomized,
   }

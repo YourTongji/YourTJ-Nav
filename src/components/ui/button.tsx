@@ -17,6 +17,8 @@ const buttonVariants = cva(
         chip: "nav-chip text-ink",
         ghost: "text-ink-muted hover:bg-accent hover:text-ink",
         outline: "border border-hairline-strong text-ink hover:bg-accent",
+        destructive:
+          "bg-destructive text-destructive-foreground hover:bg-destructive/90",
       },
       size: {
         default: "h-9 px-4",

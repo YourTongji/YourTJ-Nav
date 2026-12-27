@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEv
 import { Check, ChevronDown, Image, Pen, Plus, Trash, X } from "reicon-react"
 
 import { Collapse } from "@/components/Collapse"
+import { ConfirmDialog } from "@/components/ConfirmDialog"
 import { ClockSection } from "@/components/settings/ClockSection"
 import { SortableSites } from "@/components/settings/SortableSites"
 import { FieldLabel, SettingsGroup, SwitchRow, revealOpened } from "@/components/settings/primitives"
@@ -15,7 +16,7 @@ import { wallpaperSources, type WallpaperSourceId } from "@/data/wallpapers"
 import type { AppearanceController } from "@/hooks/use-appearance"
 import type { ClockController } from "@/hooks/use-clock-prefs"
 import type { ThemeMode } from "@/hooks/use-theme"
-import type { SitesController } from "@/hooks/use-sites"
+import type { Folder, SitesController } from "@/hooks/use-sites"
 import type { WallpaperController } from "@/hooks/use-wallpaper"
 import type { MaterialId } from "@/data/materials"
 import { cn } from "@/lib/utils"
@@ -234,7 +235,24 @@ function SitesSection({
   const [label, setLabel] = useState("")
   const [creating, setCreating] = useState(false)
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
+  const [pendingDelete, setPendingDelete] = useState<Folder | null>(null)
+  const [deleteOpen, setDeleteOpen] = useState(false)
   const idBase = useId()
+
+  const counts = pendingDelete ? sites.folderRemoval(pendingDelete.id) : null
+  const deleteLines: string[] = []
+  if (counts) {
+    if (counts.ownShipped > 0) {
+      deleteLines.push(`里面的 ${counts.ownShipped} 个出厂站点会一起从导航里移除，之后可以在「恢复默认」里找回。`)
+    }
+    if (counts.movedIn > 0) {
+      deleteLines.push(`从别的文件夹移过来的 ${counts.movedIn} 个站点会回到原来的文件夹。`)
+    }
+    if (counts.added > 0) {
+      deleteLines.push(`你自建的 ${counts.added} 个站点会一起删除，无法找回。`)
+    }
+    if (deleteLines.length === 0) deleteLines.push("文件夹里没有站点。")
+  }
 
   function toggle(folderId: string, element: HTMLElement | null) {
     const next = new Set(expanded)
@@ -312,28 +330,29 @@ function SitesSection({
                     <Plus size={13} aria-hidden="true" />
                   </button>
                   {folder.custom ? (
-                    <>
-                      <button
-                        type="button"
-                        aria-label={`重命名 ${folder.label}`}
-                        onClick={() => {
-                          setLabel(folder.label)
-                          setRenaming(folder.id)
-                        }}
-                        className={cn(action, "hover:text-ink")}
-                      >
-                        <Pen size={12} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`删除文件夹 ${folder.label}`}
-                        onClick={() => sites.removeFolder(folder.id)}
-                        className={cn(action, "hover:text-destructive")}
-                      >
-                        <Trash size={12} aria-hidden="true" />
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      aria-label={`重命名 ${folder.label}`}
+                      onClick={() => {
+                        setLabel(folder.label)
+                        setRenaming(folder.id)
+                      }}
+                      className={cn(action, "hover:text-ink")}
+                    >
+                      <Pen size={12} aria-hidden="true" />
+                    </button>
                   ) : null}
+                  <button
+                    type="button"
+                    aria-label={`删除文件夹 ${folder.label}`}
+                    onClick={() => {
+                      setPendingDelete(folder)
+                      setDeleteOpen(true)
+                    }}
+                    className={cn(action, "hover:text-destructive")}
+                  >
+                    <Trash size={12} aria-hidden="true" />
+                  </button>
                 </span>
                 <ChevronDown
                   size={12}
@@ -400,13 +419,19 @@ function SitesSection({
             <Plus size={14} aria-hidden="true" />
             新建文件夹
           </Button>
-          {sites.isCustomized ? (
-            <Button variant="ghost" size="sm" className="text-ink-muted pointer-coarse:h-10" onClick={sites.resetSites}>
-              恢复默认
-            </Button>
-          ) : null}
         </div>
       )}
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={pendingDelete ? `删除文件夹「${pendingDelete.label}」？` : ""}
+        lines={deleteLines}
+        confirmLabel="删除文件夹"
+        onConfirm={() => {
+          if (pendingDelete) sites.removeFolder(pendingDelete.id)
+        }}
+      />
     </section>
   )
 }
@@ -449,6 +474,7 @@ export function SettingsPanel({
 
   // The header rule only appears once something has scrolled under it.
   const [scrolled, setScrolled] = useState(false)
+  const [resetOpen, setResetOpen] = useState(false)
   useEffect(() => {
     if (!open) setScrolled(false)
   }, [open])
@@ -593,7 +619,36 @@ export function SettingsPanel({
           <SettingsGroup title="站点" summary="文件夹 · 排序">
             <SitesSection sites={sites} onEditSite={onEditSite} onAddSite={onAddSite} />
           </SettingsGroup>
+
+          <SettingsGroup title="重置" summary="恢复默认站点与文件夹">
+            <div className="space-y-2.5">
+              <p className="text-[12px] leading-relaxed text-ink-muted">
+                {sites.isCustomized
+                  ? "删除你自建的站点和文件夹，出厂站点、文件夹和排序回到初始状态。"
+                  : "现在就是默认状态。"}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="pointer-coarse:h-10"
+                disabled={!sites.isCustomized}
+                onClick={() => setResetOpen(true)}
+              >
+                恢复默认
+              </Button>
+            </div>
+          </SettingsGroup>
         </div>
+
+        <ConfirmDialog
+          open={resetOpen}
+          onOpenChange={setResetOpen}
+          title="恢复默认站点和文件夹？"
+          lines={["你自建的站点和文件夹会被删除，出厂站点、文件夹和排序回到初始状态。"]}
+          confirmLabel="恢复默认"
+          onConfirm={sites.resetSites}
+        />
       </SheetContent>
     </Sheet>
   )

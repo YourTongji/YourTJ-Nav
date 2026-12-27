@@ -340,7 +340,11 @@ export default function App() {
                           onAdd={() => addSite(folder.id)}
                           onVisit={visit}
                         />
-                      ) : null}
+                      ) : (
+                        <p className="py-10 text-center text-[12.5px] text-ink-muted">
+                          没有文件夹。点上面的 + 新建一个。
+                        </p>
+                      )}
                     </div>
                   </>
                 )}
