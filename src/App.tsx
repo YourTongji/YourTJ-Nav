@@ -3,6 +3,7 @@ import { flushSync } from "react-dom"
 import { ExternalDrive, Widget, Pen, Plus, Settings, Trash } from "reicon-react"
 
 import { CornerControls } from "@/components/CornerControls"
+import { FolderDeleteDialog } from "@/components/FolderDeleteDialog"
 import { FolderTabs } from "@/components/FolderTabs"
 import { PinPicker } from "@/components/PinPicker"
 import { PinnedBar } from "@/components/PinnedBar"
@@ -15,6 +16,7 @@ import { SiteDialog, draftForNew, draftFromSite, type SiteDraft } from "@/compon
 import { SiteFooter } from "@/components/SiteFooter"
 import { SiteGrid } from "@/components/SiteGrid"
 import { TopBar } from "@/components/TopBar"
+import { UndoToast } from "@/components/UndoToast"
 import {
   ContextMenu,
   ContextMenuContent,
@@ -27,7 +29,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { Wallpaper } from "@/components/Wallpaper"
 import type { Site } from "@/data/sites"
 import { useAppearance } from "@/hooks/use-appearance"
-import { useSites } from "@/hooks/use-sites"
+import { useSites, type Folder } from "@/hooks/use-sites"
 import { useTheme } from "@/hooks/use-theme"
 import { Clock } from "@/components/Clock"
 import { defaultMaterialId, materialIds, type MaterialId } from "@/data/materials"
@@ -102,6 +104,9 @@ export default function App() {
   const [draft, setDraft] = useState<SiteDraft | null>(null)
   const [activeFolder, setActiveFolder] = useState(readFolder)
   const [ctx, setCtx] = useState<{ site: Site; folderId: string } | null>(null)
+  const [folderCtx, setFolderCtx] = useState<Folder | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<Folder | null>(null)
+  const [deleteOpen, setDeleteOpen] = useState(false)
   const [recent, setRecent] = useState<string[]>(readRecent)
   const headerRef = useRef<HTMLElement>(null)
   const heroRef = useRef<HTMLElement>(null)
@@ -314,7 +319,16 @@ export default function App() {
             <ContextMenuTrigger asChild>
               <div
                 onContextMenuCapture={(event) => {
-                  const tile = (event.target as HTMLElement).closest("[data-site-id]")
+                  const target = event.target as HTMLElement
+                  const tab = target.closest("[data-folder]")
+                  if (tab) {
+                    const id = tab.getAttribute("data-folder")
+                    setFolderCtx(folders.find((item) => item.id === id) ?? null)
+                    setCtx(null)
+                    return
+                  }
+                  setFolderCtx(null)
+                  const tile = target.closest("[data-site-id]")
                   setCtx(locate(tile?.getAttribute("data-site-id") ?? null))
                 }}
               >
@@ -340,7 +354,11 @@ export default function App() {
                           onAdd={() => addSite(folder.id)}
                           onVisit={visit}
                         />
-                      ) : null}
+                      ) : (
+                        <p className="py-10 text-center text-[12.5px] text-ink-muted">
+                          没有文件夹。点上面的 + 新建一个。
+                        </p>
+                      )}
                     </div>
                   </>
                 )}
@@ -348,7 +366,21 @@ export default function App() {
             </ContextMenuTrigger>
 
             <ContextMenuContent>
-              {ctx ? (
+              {folderCtx ? (
+                <>
+                  <ContextMenuLabel>{folderCtx.label}</ContextMenuLabel>
+                  <ContextMenuItem
+                    onSelect={() => {
+                      setPendingDelete(folderCtx)
+                      setDeleteOpen(true)
+                    }}
+                  >
+                    <Trash size={14} aria-hidden="true" />
+                    删除文件夹
+                  </ContextMenuItem>
+                  <ContextMenuSeparator />
+                </>
+              ) : ctx ? (
                 <>
                   <ContextMenuLabel>{ctx.site.title}</ContextMenuLabel>
                   <ContextMenuItem asChild>
@@ -376,7 +408,7 @@ export default function App() {
                   <ContextMenuSeparator />
                 </>
               ) : null}
-              <ContextMenuItem onSelect={() => addSite(ctx?.folderId ?? folder?.id ?? DEFAULT_FOLDER)}>
+              <ContextMenuItem onSelect={() => addSite(ctx?.folderId ?? folderCtx?.id ?? folder?.id ?? DEFAULT_FOLDER)}>
                 <Plus size={14} aria-hidden="true" />
                 添加站点
               </ContextMenuItem>
@@ -407,6 +439,15 @@ export default function App() {
       </div>
 
       <CornerControls wallpaper={wallpaper} onOpenSettings={() => setSettingsOpen(true)} />
+
+      <UndoToast undo={sites.undo} onUndo={sites.undoLast} onDismiss={sites.dismissUndo} />
+
+      <FolderDeleteDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        folder={pendingDelete}
+        sites={sites}
+      />
 
       <SettingsPanel
         open={settingsOpen}

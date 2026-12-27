@@ -53,6 +53,11 @@ export function MinimalView({
       className="minimal-grid grid grid-flow-row-dense gap-x-2 gap-y-6 pb-[5.5rem] pt-4 sm:pb-10 sm:pt-6"
       style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
     >
+      {sections.length === 0 ? (
+        <p className="col-span-full py-10 text-center text-[12.5px] text-ink-muted">
+          没有文件夹。到设置里新建一个。
+        </p>
+      ) : null}
       {sections.map((section) => (
         <section
           key={section.id}

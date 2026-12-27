@@ -47,6 +47,8 @@
   --accent: oklch(0.22 0.02 262 / 0.07);
   --accent-foreground: oklch(0.2 0.02 262);
   --destructive: oklch(0.55 0.19 25);
+  /* 危险按钮上的字：浅色红底配白字 5.3:1，深色红底配深字 6.3:1 */
+  --destructive-foreground: oklch(0.99 0.003 25);
   --border: oklch(0.2 0.02 262 / 0.12);
   --input: oklch(0.2 0.02 262 / 0.14);
   --brand: oklch(0.52 0.135 245);
@@ -133,6 +135,7 @@
   --accent: oklch(1 0 0 / 0.1);
   --accent-foreground: oklch(0.97 0.004 260);
   --destructive: oklch(0.68 0.17 22);
+  --destructive-foreground: oklch(0.16 0.02 22);
   --border: oklch(1 0 0 / 0.14);
   --input: oklch(1 0 0 / 0.18);
   --brand: oklch(0.8 0.105 228);
@@ -1272,6 +1275,7 @@ html[data-transition="theme"]::view-transition-new(root) {
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

@@ -42,6 +42,8 @@ export type SiteStoreData = {
   moved: Record<string, string>
   /** Folders the user created. */
   folders: CustomFolder[]
+  /** Shipped folders the user removed. */
+  hiddenFolders: string[]
   /** Manual order per folder; ids not listed keep their natural position. */
   order: Record<string, string[]>
 }
@@ -54,6 +56,7 @@ export const EMPTY_SITE_STORE: SiteStoreData = {
   hidden: [],
   moved: {},
   folders: [],
+  hiddenFolders: [],
   order: {},
 }
 
@@ -122,6 +125,9 @@ export function readSiteStore(): SiteStoreData {
     const hidden = Array.isArray(parsed.hidden)
       ? parsed.hidden.filter((id): id is string => typeof id === "string")
       : []
+    const hiddenFolders = Array.isArray(parsed.hiddenFolders)
+      ? parsed.hiddenFolders.filter((id): id is string => typeof id === "string")
+      : []
     const moved: Record<string, string> = {}
     if (isRecord(parsed.moved)) {
       for (const [id, folder] of Object.entries(parsed.moved)) {
@@ -137,7 +143,7 @@ export function readSiteStore(): SiteStoreData {
       }
     }
 
-    return { added, overrides, hidden, moved, folders, order }
+    return { added, overrides, hidden, moved, folders, hiddenFolders, order }
   } catch {
     return EMPTY_SITE_STORE
   }

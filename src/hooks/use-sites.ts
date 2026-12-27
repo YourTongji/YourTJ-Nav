@@ -51,8 +51,16 @@ function toSite(entry: AddedSite): Site {
  * Shipped sites live in code (they carry real logos); the store only holds what
  * the user changed, so a shipped icon update still reaches everyone.
  */
+export type UndoState = {
+  /** 提示文案，例如「已删除文件夹「学校官网」」。 */
+  message: string
+  /** 删除之前的那份站点数据，撤销时整份放回去。 */
+  snapshot: SiteStoreData
+}
+
 export function useSites() {
   const [store, setStore] = useState<SiteStoreData>(readSiteStore)
+  const [undo, setUndo] = useState<UndoState | null>(null)
 
   const update = useCallback((next: (current: SiteStoreData) => SiteStoreData) => {
     setStore((current) => {
@@ -63,12 +71,14 @@ export function useSites() {
   }, [])
 
   const folders: Folder[] = useMemo(() => {
-    const shipped = shippedSections.map((section) => ({
-      id: section.id as string,
-      label: section.label,
-      custom: false,
-      base: section.sites,
-    }))
+    const shipped = shippedSections
+      .filter((section) => !store.hiddenFolders.includes(section.id))
+      .map((section) => ({
+        id: section.id as string,
+        label: section.label,
+        custom: false,
+        base: section.sites,
+      }))
     const custom = store.folders.map((folder) => ({
       id: folder.id,
       label: folder.label,
@@ -135,6 +145,29 @@ export function useSites() {
   /** Flat, de-duplicated list: what the pin picker searches over. */
   /** Sites the user added on this device, as opposed to the shipped list. */
   const localIds = useMemo(() => new Set(store.added.map((entry) => entry.id)), [store.added])
+
+  /**
+   * What a folder holds, split by what deleting it would do:
+   * - ownShipped: shipped sites that live here — removed with the folder
+   * - movedIn: shipped sites filed here from elsewhere — go back to their home folder
+   * - added: sites the user created here — deleted
+   */
+  const folderRemoval = useCallback(
+    (folderId: string) => {
+      const folder = folders.find((item) => item.id === folderId)
+      if (!folder) return null
+      let ownShipped = 0
+      let movedIn = 0
+      let added = 0
+      for (const site of folder.sites) {
+        if (localIds.has(site.id)) added += 1
+        else if (shippedHome.get(site.id) === folderId) ownShipped += 1
+        else movedIn += 1
+      }
+      return { ownShipped, movedIn, added }
+    },
+    [folders, localIds],
+  )
 
   const allSites = useMemo(() => {
     const seen = new Set<string>()
@@ -238,6 +271,8 @@ export function useSites() {
 
   const removeSite = useCallback(
     (id: string) => {
+      const site = allSites.find((entry) => entry.id === id)
+      const snapshot = store
       update((current) => {
         if (current.added.some((entry) => entry.id === id)) {
           return { ...current, added: current.added.filter((entry) => entry.id !== id) }
@@ -245,8 +280,9 @@ export function useSites() {
         const { [id]: _previous, ...moved } = current.moved
         return { ...current, hidden: [...new Set([...current.hidden, id])], moved }
       })
+      setUndo({ message: `已删除「${site?.title ?? "站点"}」`, snapshot })
     },
-    [update],
+    [allSites, store, update],
   )
 
   /** Persists a folder's full order, which is what a drag or a nudge produces. */
@@ -293,34 +329,55 @@ export function useSites() {
 
   const removeFolder = useCallback(
     (folderId: string) => {
+      const folder = folders.find((item) => item.id === folderId)
+      const snapshot = store
       update((current) => {
         const { [folderId]: _dropped, ...order } = current.order
         // Shipped sites filed here go back to where they came from.
         const moved = Object.fromEntries(
           Object.entries(current.moved).filter(([, target]) => target !== folderId),
         )
+        const isShipped = shippedSections.some((section) => section.id === folderId)
         return {
           ...current,
           folders: current.folders.filter((folder) => folder.id !== folderId),
+          // A shipped folder is hidden rather than removed: its sites live in code.
+          hiddenFolders: isShipped
+            ? [...new Set([...current.hiddenFolders, folderId])]
+            : current.hiddenFolders,
           added: current.added.filter((entry) => entry.folder !== folderId),
           moved,
           order,
         }
       })
+      if (folder) setUndo({ message: `已删除文件夹「${folder.label}」`, snapshot })
     },
-    [update],
+    [folders, store, update],
   )
 
   const resetSites = useCallback(() => {
+    const snapshot = store
     writeSiteStore(EMPTY_SITE_STORE)
     setStore(EMPTY_SITE_STORE)
-  }, [])
+    setUndo({ message: "已恢复默认", snapshot })
+  }, [store])
+
+  /** 把最近一次删除/重置整份退回去。 */
+  const undoLast = useCallback(() => {
+    if (!undo) return
+    writeSiteStore(undo.snapshot)
+    setStore(undo.snapshot)
+    setUndo(null)
+  }, [undo])
+
+  const dismissUndo = useCallback(() => setUndo(null), [])
 
   const isCustomized =
     store.added.length > 0 ||
     store.hidden.length > 0 ||
     Object.keys(store.moved).length > 0 ||
     store.folders.length > 0 ||
+    store.hiddenFolders.length > 0 ||
     Object.keys(store.overrides).length > 0 ||
     Object.keys(store.order).length > 0
 
@@ -339,7 +396,11 @@ export function useSites() {
     addFolder,
     renameFolder,
     removeFolder,
+    folderRemoval,
     resetSites,
+    undo,
+    undoLast,
+    dismissUndo,
     isCustomized,
   }
 }
